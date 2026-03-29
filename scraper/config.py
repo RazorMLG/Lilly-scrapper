@@ -4,6 +4,7 @@ Configuration: base URL, request settings, category mappings, CSS selectors.
 from __future__ import annotations
 
 import requests
+import cloudscraper
 
 BASE_URL = "https://www.lilly.rs"
 
@@ -61,9 +62,25 @@ HEADERS: dict[str, str] = {
 
 
 def make_session() -> requests.Session:
-    """Return a requests.Session pre-configured with browser-like headers."""
-    session = requests.Session()
-    session.headers.update(HEADERS)
+    """
+    Return a cloudscraper session pre-configured with browser-like headers.
+
+    cloudscraper is a drop-in requests.Session replacement that automatically
+    handles Cloudflare's anti-bot JS challenge and sets the cf_clearance cookie,
+    which is required to access lilly.rs from non-residential IPs.
+    """
+    session = cloudscraper.create_scraper(
+        browser={
+            "browser": "chrome",
+            "platform": "windows",
+            "mobile": False,
+        }
+    )
+    # Override Accept-Language to look like a Serbian visitor
+    session.headers.update({
+        "Accept-Language": HEADERS["Accept-Language"],
+        "Cache-Control": HEADERS["Cache-Control"],
+    })
     return session
 
 

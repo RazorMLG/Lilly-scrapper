@@ -19,18 +19,23 @@ def fetch_page(session: requests.Session, url: str) -> BeautifulSoup | None:
     GET *url* with retry/backoff.
 
     Returns a BeautifulSoup object on HTTP 200, or None on permanent failure
-    (403, 404) or after exhausting all retries.
+    (404) or after exhausting all retries.
+
+    Note: 403 is treated as retryable because cloudscraper may need a second
+    attempt after solving the Cloudflare JS challenge internally.
     """
     for attempt in range(config.MAX_RETRIES + 1):
         try:
             resp = session.get(url, timeout=config.REQUEST_TIMEOUT)
             if resp.status_code == 200:
                 return BeautifulSoup(resp.text, "lxml")
-            if resp.status_code in (403, 404):
-                print(f"  [warn] HTTP {resp.status_code} — {url}")
+            if resp.status_code == 404:
+                print(f"  [warn] HTTP 404 (not found) — {url}")
                 return None
-            # 5xx or unexpected — retry
-            print(f"  [warn] HTTP {resp.status_code} on attempt {attempt + 1} — {url}")
+            if resp.status_code == 403:
+                print(f"  [warn] HTTP 403 on attempt {attempt + 1} — Cloudflare block, retrying...")
+            else:
+                print(f"  [warn] HTTP {resp.status_code} on attempt {attempt + 1} — {url}")
         except requests.RequestException as exc:
             print(f"  [warn] Request error on attempt {attempt + 1}: {exc}")
 
@@ -39,6 +44,8 @@ def fetch_page(session: requests.Session, url: str) -> BeautifulSoup | None:
             time.sleep(wait)
 
     print(f"  [error] Gave up after {config.MAX_RETRIES} retries — {url}")
+    print("  [hint]  If you're consistently seeing 403s, run from a residential IP "
+          "or configure a proxy (see README).")
     return None
 
 
